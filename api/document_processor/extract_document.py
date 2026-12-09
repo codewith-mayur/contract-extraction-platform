@@ -121,7 +121,7 @@ def save_output(
 if __name__ == "__main__":
 
     pdf_path = (
-        "data/input/sample.pdf"
+        "data/reference_ipop_contract/contracts_new/SYN_REF_001_reference_style.pdf"
     )
 
     output_file = (

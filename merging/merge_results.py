@@ -23,18 +23,38 @@ def load_results():
 
 def parse_llm_json(text):
 
-    text = (
-        text
-        .replace("```json", "")
-        .replace("```", "")
-        .strip()
-    )
-
     try:
+
+        text = (
+            text
+            .replace("```json", "")
+            .replace("```", "")
+            .replace("\\json", "")
+            .strip()
+        )
+
         return json.loads(text)
 
-    except Exception:
+    except Exception as e:
+
+        print(
+            "JSON Parse Error:",
+            e
+        )
+
         return None
+
+
+def merge_services(
+    existing_services,
+    new_services
+):
+
+    existing_services.extend(
+        new_services
+    )
+
+    return existing_services
 
 
 def merge_results(pack_results):
@@ -48,67 +68,85 @@ def merge_results(pack_results):
 
     for pack in pack_results:
 
-        llm_output = (
+        parsed = parse_llm_json(
             pack.get(
                 "extracted_data",
                 ""
             )
         )
 
-        parsed = (
-            parse_llm_json(
-                llm_output
-            )
-        )
-
         if not parsed:
             continue
 
+        #
+        # Merge Contract
+        #
+
         contract = parsed.get(
-            "Contract",
+            "contract",
             {}
         )
 
-        providers = contract.get(
-            "Providers",
+        for key, value in contract.items():
+
+            if value is not None:
+
+                merged["contract"][
+                    key
+                ] = value
+
+        #
+        # Merge Providers
+        #
+
+        providers = parsed.get(
+            "providers",
             []
         )
 
         for provider in providers:
 
-            name = provider.get(
-                "Name",
-                "UNKNOWN"
+            provider_name = (
+                provider.get(
+                    "provider_name"
+                )
+                or "UNKNOWN_PROVIDER"
             )
 
-            if name not in provider_map:
+            if provider_name not in provider_map:
 
-                provider_map[name] = provider
+                provider_map[
+                    provider_name
+                ] = provider
 
             else:
 
+                existing = (
+                    provider_map[
+                        provider_name
+                    ]
+                )
+
                 existing_services = (
-                    provider_map[name]
-                    .get(
-                        "Services",
+                    existing.get(
+                        "services",
                         []
                     )
                 )
 
                 new_services = (
                     provider.get(
-                        "Services",
+                        "services",
                         []
                     )
                 )
 
-                existing_services.extend(
+                existing[
+                    "services"
+                ] = merge_services(
+                    existing_services,
                     new_services
                 )
-
-                provider_map[name][
-                    "Services"
-                ] = existing_services
 
     merged["providers"] = list(
         provider_map.values()
@@ -121,8 +159,8 @@ def main():
 
     results = load_results()
 
-    contract_json = (
-        merge_results(results)
+    output = merge_results(
+        results
     )
 
     with open(
@@ -132,7 +170,7 @@ def main():
     ) as file:
 
         json.dump(
-            contract_json,
+            output,
             file,
             indent=2,
             ensure_ascii=False
@@ -144,9 +182,15 @@ def main():
 
     print(
         f"Providers -> "
-        f"{len(contract_json['providers'])}"
+        f"{len(output['providers'])}"
+    )
+
+    print(
+        f"Services -> "
+        f"{sum(len(p.get('services', [])) for p in output['providers'])}"
     )
 
 
 if __name__ == "__main__":
+
     main()
